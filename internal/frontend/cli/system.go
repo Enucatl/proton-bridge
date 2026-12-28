@@ -405,9 +405,5 @@ func (f *frontendCLI) repair(_ *ishell.Context) {
 }
 
 func (f *frontendCLI) getVersion(_ *ishell.Context) {
-	if constants.IsContainer {
-		f.Printf("proton-bridge-headless %s (upstream %s, revision %s)\n", constants.DownstreamVersion, constants.Version, constants.Revision)
-		return
-	}
-	f.Printf("Proton Mail Bridge %s\n", f.bridge.GetCurrentVersion())
+	f.Printf("proton-bridge-headless %s (upstream %s, revision %s)\n", constants.DownstreamVersion, constants.Version, constants.Revision)
 }

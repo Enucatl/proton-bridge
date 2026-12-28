@@ -15,8 +15,6 @@
 // You should have received a copy of the GNU General Public License
 // along with Proton Mail Bridge. If not, see <https://www.gnu.org/licenses/>.
 
-//go:build container
-
 package cli
 
 import (
@@ -44,7 +42,7 @@ func (input *authenticatorInput) ReadLine() string {
 func (*authenticatorInput) Printf(string, ...interface{}) {}
 func (*authenticatorInput) Println(...interface{})        {}
 
-func TestContainerTwoFactor(t *testing.T) {
+func TestHeadlessTwoFactor(t *testing.T) {
 	for _, status := range []proton.TwoFAStatus{0, proton.HasTOTP, proton.HasFIDO2, proton.HasFIDO2AndTOTP} {
 		t.Run(string(rune('0'+status)), func(t *testing.T) {
 			var requests atomic.Int32

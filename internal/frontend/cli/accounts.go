@@ -85,20 +85,7 @@ func (f *frontendCLI) showAccountInfo(c *ishell.Context) {
 }
 
 func (f *frontendCLI) showAccountAddressInfo(user bridge.UserInfo, address string) {
-	const (
-		StartTLS = "STARTTLS"
-		SSL      = "SSL"
-	)
-
-	imapSecurity := StartTLS
-	if f.bridge.GetIMAPSSL() {
-		imapSecurity = SSL
-	}
-
-	smtpSecurity := StartTLS
-	if f.bridge.GetSMTPSSL() {
-		smtpSecurity = SSL
-	}
+	const security = "SSL"
 
 	f.Println(bold("Configuration for " + address))
 	f.Printf("IMAP Settings\nAddress:   %s\nIMAP port: %d\nUsername:  %s\nPassword:  %s\nSecurity:  %s\n",
@@ -106,7 +93,7 @@ func (f *frontendCLI) showAccountAddressInfo(user bridge.UserInfo, address strin
 		f.bridge.GetIMAPPort(),
 		address,
 		user.BridgePass,
-		imapSecurity,
+		security,
 	)
 	f.Println("")
 	f.Printf("SMTP Settings\nAddress:   %s\nSMTP port: %d\nUsername:  %s\nPassword:  %s\nSecurity:  %s\n",
@@ -114,7 +101,7 @@ func (f *frontendCLI) showAccountAddressInfo(user bridge.UserInfo, address strin
 		f.bridge.GetSMTPPort(),
 		address,
 		user.BridgePass,
-		smtpSecurity,
+		security,
 	)
 	f.Println("")
 }
@@ -243,21 +230,8 @@ func (f *frontendCLI) loginAccountHv(c *ishell.Context, loginName string, passwo
 		return
 	}
 
-	if constants.IsContainer {
-		if !f.loginTwoFactor(c, client, auth) {
-			return
-		}
-	} else if auth.TwoFA.Enabled&proton.HasTOTP != 0 {
-		code := f.readStringInAttempts("Two factor code", c.ReadLine, isNotEmpty)
-		if code == "" {
-			f.printAndLogError("Cannot login: need two factor code")
-			return
-		}
-
-		if err := client.Auth2FA(context.Background(), proton.Auth2FAReq{TwoFactorCode: code}); err != nil {
-			f.printAndLogError("Cannot login: ", err)
-			return
-		}
+	if !f.loginTwoFactor(c, client, auth) {
+		return
 	}
 
 	userID, err := f.bridge.LoginUser(context.Background(), client, auth, keyPass, hvDetails)
