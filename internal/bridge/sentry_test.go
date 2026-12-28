@@ -21,7 +21,6 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
-	"net"
 	"testing"
 
 	"github.com/ProtonMail/gluon/liner"
@@ -53,12 +52,7 @@ func TestBridge_Report(t *testing.T) {
 			require.True(t, info.State == bridge.Connected)
 
 			// Dial the IMAP port.
-			var conn net.Conn
-			if constants.IsContainer {
-				conn, err = tls.Dial("tcp", fmt.Sprintf("%v:%v", constants.Host, b.GetIMAPPort()), &tls.Config{InsecureSkipVerify: true})
-			} else {
-				conn, err = net.Dial("tcp", fmt.Sprintf("%v:%v", constants.Host, b.GetIMAPPort()))
-			}
+			conn, err := tls.Dial("tcp", fmt.Sprintf("%v:%v", constants.Host, b.GetIMAPPort()), &tls.Config{InsecureSkipVerify: true})
 			require.NoError(t, err)
 			defer func() { require.NoError(t, conn.Close()) }()
 

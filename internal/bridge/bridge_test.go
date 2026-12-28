@@ -252,7 +252,6 @@ func TestBridge_UserAgentFromSMTPClient(t *testing.T) {
 			require.NoError(t, err)
 			require.True(t, info.State == bridge.Connected)
 
-			// Upgrade to TLS.
 			require.NoError(t, client.Auth(
 				sasl.NewLoginClient(
 					info.Addresses[0],
@@ -402,35 +401,23 @@ func TestBridge_BadVaultKey(t *testing.T) {
 			require.ElementsMatch(t, []string{userID}, bridge.GetUserIDs())
 		})
 
-		// Start bridge with a bad vault key, the vault will be wiped and bridge will show no users.
-		if constants.IsContainer {
-			path, err := locator.ProvideSettingsPath()
+		// A bad vault key leaves the vault intact.
+		path, err := locator.ProvideSettingsPath()
+		require.NoError(t, err)
+		path = filepath.Join(path, "vault.enc")
+		before, err := os.ReadFile(path)
+		require.NoError(t, err)
+		for _, badKey := range [][]byte{[]byte("bad"), nil} {
+			v, corrupt, err := vault.New(filepath.Dir(path), t.TempDir(), badKey, async.NoopPanicHandler{})
+			require.Nil(t, v)
+			require.ErrorIs(t, corrupt, vault.ErrDecryptFailed)
+			require.ErrorIs(t, err, vault.ErrDecryptFailed)
+			after, err := os.ReadFile(path)
 			require.NoError(t, err)
-			path = filepath.Join(path, "vault.enc")
-			before, err := os.ReadFile(path)
-			require.NoError(t, err)
-			for _, badKey := range [][]byte{[]byte("bad"), nil} {
-				v, corrupt, err := vault.New(filepath.Dir(path), t.TempDir(), badKey, async.NoopPanicHandler{})
-				require.Nil(t, v)
-				require.ErrorIs(t, corrupt, vault.ErrDecryptFailed)
-				require.ErrorIs(t, err, vault.ErrDecryptFailed)
-				after, err := os.ReadFile(path)
-				require.NoError(t, err)
-				require.Equal(t, before, after)
-			}
-			withBridge(ctx, t, s.GetHostURL(), netCtl, locator, vaultKey, func(b *bridge.Bridge, _ *bridgeMocks.Mocks) {
-				require.ElementsMatch(t, []string{userID}, b.GetUserIDs())
-			})
-			return
+			require.Equal(t, before, after)
 		}
-
-		withBridge(ctx, t, s.GetHostURL(), netCtl, locator, []byte("bad"), func(bridge *bridge.Bridge, _ *bridgeMocks.Mocks) {
-			require.Empty(t, bridge.GetUserIDs())
-		})
-
-		// Start bridge with a nil vault key, the vault will be wiped and bridge will show no users.
-		withBridge(ctx, t, s.GetHostURL(), netCtl, locator, nil, func(bridge *bridge.Bridge, _ *bridgeMocks.Mocks) {
-			require.Empty(t, bridge.GetUserIDs())
+		withBridge(ctx, t, s.GetHostURL(), netCtl, locator, vaultKey, func(b *bridge.Bridge, _ *bridgeMocks.Mocks) {
+			require.ElementsMatch(t, []string{userID}, b.GetUserIDs())
 		})
 	})
 }
@@ -814,18 +801,6 @@ func withBridgeNoMocks(
 	// Let the OS allocate ports when the servers bind, avoiding a free-port race.
 	require.NoError(t, vault.SetIMAPPort(0))
 	require.NoError(t, vault.SetSMTPPort(0))
-	if constants.IsContainer {
-		template, err := certs.NewTLSTemplate()
-		require.NoError(t, err)
-		certPEM, keyPEM, err := certs.GenerateCert(template)
-		require.NoError(t, err)
-		certPath, keyPath := filepath.Join(vaultDir, "cert.pem"), filepath.Join(vaultDir, "key.pem")
-		require.NoError(t, os.WriteFile(certPath, certPEM, 0o600))
-		require.NoError(t, os.WriteFile(keyPath, keyPEM, 0o600))
-		require.NoError(t, vault.SetBridgeTLSCertPath(certPath, keyPath))
-		require.NoError(t, vault.SetIMAPSSL(true))
-		require.NoError(t, vault.SetSMTPSSL(true))
-	}
 
 	// Create a new cookie jar.
 	cookieJar, err := cookies.NewCookieJar(bridgeMocks.NewTestCookieJar(), vault)
@@ -941,19 +916,7 @@ func must[T any](val T, err error) T {
 }
 
 func dialSMTP(addr string) (*smtp.Client, error) {
-	config := &tls.Config{InsecureSkipVerify: true}
-	if constants.IsContainer {
-		return smtp.DialTLS(addr, config)
-	}
-	client, err := smtp.Dial(addr)
-	if err != nil {
-		return nil, err
-	}
-	if err := client.StartTLS(config); err != nil {
-		_ = client.Close()
-		return nil, err
-	}
-	return client, nil
+	return smtp.DialTLS(addr, &tls.Config{InsecureSkipVerify: true})
 }
 
 func getConnectedUserIDs(t *testing.T, b *bridge.Bridge) []string {
