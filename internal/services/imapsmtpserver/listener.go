@@ -21,33 +21,14 @@ import (
 	"crypto/tls"
 	"fmt"
 	"net"
-
-	"github.com/ProtonMail/proton-bridge/v3/internal/constants"
 )
 
 func newListener(port int, useTLS bool, tlsConfig *tls.Config) (net.Listener, error) {
-	host := constants.Host
-	if constants.IsContainer {
-		if !useTLS {
-			return nil, fmt.Errorf("container mail listeners require implicit TLS")
-		}
-		host = ""
-	}
-	if useTLS {
-		tlsListener, err := tls.Listen("tcp", fmt.Sprintf("%v:%v", host, port), tlsConfig)
-		if err != nil {
-			return nil, err
-		}
-
-		return tlsListener, nil
+	if !useTLS {
+		return nil, fmt.Errorf("mail listeners require implicit TLS")
 	}
 
-	netListener, err := net.Listen("tcp", fmt.Sprintf("%v:%v", host, port))
-	if err != nil {
-		return nil, err
-	}
-
-	return netListener, nil
+	return tls.Listen("tcp", fmt.Sprintf("%v:%v", bindHost, port), tlsConfig)
 }
 
 func getPort(addr net.Addr) int {

@@ -26,7 +26,6 @@ import (
 
 	"github.com/Masterminds/semver/v3"
 	"github.com/ProtonMail/proton-bridge/v3/internal/certs"
-	"github.com/ProtonMail/proton-bridge/v3/internal/constants"
 	"github.com/ProtonMail/proton-bridge/v3/internal/platform"
 	"github.com/ProtonMail/proton-bridge/v3/internal/unleash"
 	"github.com/ProtonMail/proton-bridge/v3/internal/vault"
@@ -37,7 +36,7 @@ func (bridge *Bridge) initTLS() error {
 	settings := bridge.vault.GetCerts()
 	pair, custom := customCertificate(settings)
 	if !custom {
-		if constants.IsContainer && (settings.CustomCertPath != "" || settings.CustomKeyPath != "") {
+		if settings.CustomCertPath != "" || settings.CustomKeyPath != "" {
 			return fmt.Errorf("could not load configured TLS certificate")
 		}
 		var err error

@@ -48,7 +48,6 @@ func newSMTPServer(accounts *smtpservice.Accounts, settings SMTPSettingsProvider
 
 	smtpServer.TLSConfig = settings.TLSConfig()
 	smtpServer.Domain = constants.Host
-	smtpServer.AllowInsecureAuth = !constants.IsContainer
 	smtpServer.MaxLineLength = 1 << 16
 	// Bound submissions and stalled connections; the size cap includes MIME encoding headroom.
 	// See https://github.com/Enucatl/proton-bridge/issues/5 for Proton's limits and this policy.

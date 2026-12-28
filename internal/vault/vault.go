@@ -31,7 +31,6 @@ import (
 	"sync"
 
 	"github.com/ProtonMail/gluon/async"
-	"github.com/ProtonMail/proton-bridge/v3/internal/constants"
 	"github.com/ProtonMail/proton-bridge/v3/pkg/atomicfile"
 	"github.com/bradenaw/juniper/parallel"
 	"github.com/bradenaw/juniper/xslices"
@@ -57,7 +56,7 @@ var ErrDecryptFailed = errors.New("failed to decrypt vault")
 var ErrUnmarshal = errors.New("vault contents are corrupt")
 
 // New constructs a new encrypted data vault at the given filepath using the given encryption key.
-// The first error is a corruption error for an existing vault, the second errors refrain to all other errors.
+// The first error identifies corruption of an existing vault. The second reports failure to open the vault.
 func New(vaultDir, gluonCacheDir string, key []byte, panicHandler async.PanicHandler) (*Vault, error, error) {
 	if err := os.MkdirAll(vaultDir, 0o700); err != nil {
 		return nil, nil, err
@@ -370,23 +369,8 @@ func newVault(path, gluonDir string, gcm cipher.AEAD) (*Vault, error, error) {
 		return nil, nil, err
 	}
 
-	var corrupt error
-
 	if err := unmarshalFile(gcm, enc, new(Data)); err != nil {
-		corrupt = err
-	}
-
-	if corrupt != nil {
-		if constants.IsContainer {
-			return nil, corrupt, corrupt
-		}
-
-		newEnc, err := initVault(path, gluonDir, gcm)
-		if err != nil {
-			return nil, corrupt, err
-		}
-
-		enc = newEnc
+		return nil, err, err
 	}
 
 	return &Vault{
@@ -394,7 +378,7 @@ func newVault(path, gluonDir string, gcm cipher.AEAD) (*Vault, error, error) {
 		enc:  enc,
 		gcm:  gcm,
 		ref:  make(map[string]int),
-	}, corrupt, nil
+	}, nil, nil
 }
 
 func (vault *Vault) getSafe() Data {

@@ -82,8 +82,8 @@ func newDefaultSettings(gluonDir string) Settings {
 
 		IMAPPort: imapPort,
 		SMTPPort: smtpPort,
-		IMAPSSL:  false,
-		SMTPSSL:  false,
+		IMAPSSL:  true,
+		SMTPSSL:  true,
 
 		UpdateChannel: updater.DefaultUpdateChannel,
 		UpdateRollout: rand.Float64(), //nolint:gosec

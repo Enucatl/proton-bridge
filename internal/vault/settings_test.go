@@ -36,15 +36,15 @@ func TestVault_Settings_IMAP(t *testing.T) {
 
 	// Check the default IMAP port and SSL setting.
 	require.Equal(t, ports.FindFreePortFrom(1143), s.GetIMAPPort())
-	require.Equal(t, false, s.GetIMAPSSL())
+	require.True(t, s.GetIMAPSSL())
 
 	// Modify the IMAP port and SSL setting.
 	require.NoError(t, s.SetIMAPPort(1234))
-	require.NoError(t, s.SetIMAPSSL(true))
+	require.NoError(t, s.SetIMAPSSL(false))
 
 	// Check the new IMAP port and SSL setting.
 	require.Equal(t, 1234, s.GetIMAPPort())
-	require.Equal(t, true, s.GetIMAPSSL())
+	require.False(t, s.GetIMAPSSL())
 }
 
 func TestVault_Settings_SMTP(t *testing.T) {
@@ -53,15 +53,15 @@ func TestVault_Settings_SMTP(t *testing.T) {
 
 	// Check the default SMTP port and SSL setting.
 	require.Equal(t, ports.FindFreePortFrom(1025), s.GetSMTPPort())
-	require.Equal(t, false, s.GetSMTPSSL())
+	require.True(t, s.GetSMTPSSL())
 
 	// Modify the SMTP port and SSL setting.
 	require.NoError(t, s.SetSMTPPort(1234))
-	require.NoError(t, s.SetSMTPSSL(true))
+	require.NoError(t, s.SetSMTPSSL(false))
 
 	// Check the new SMTP port and SSL setting.
 	require.Equal(t, 1234, s.GetSMTPPort())
-	require.Equal(t, true, s.GetSMTPSSL())
+	require.False(t, s.GetSMTPSSL())
 }
 
 func TestVault_Settings_GluonDir(t *testing.T) {
