@@ -98,7 +98,11 @@ jobs:
             Inspect the unmerged Git index and preserve the upstream changes while
             retaining this fork's headless behavior, build targets, tests and security
             protections (TLS, authentication, vault integrity, privacy and nonroot runtime).
-            Edit ONLY paths listed by git diff --name-only --diff-filter=U.
+            Resolve paths listed by git diff --name-only --diff-filter=U. When upstream
+            changes an API, prefer adapting fork-owned callers and their tests over
+            restoring obsolete upstream code. Outside conflicts, edit only existing
+            Go files under internal/ or cmd/ present in HEAD and absent from MERGE_HEAD,
+            and only when required by the resolution. Explain each such edit.
             Automation and security-policy conflicts require manual repair: stop if present.
             Do not change unrelated files, Git history/configuration, scripts or workflows.
             Do not commit, push, create a PR, or weaken tests or security checks.
