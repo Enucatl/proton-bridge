@@ -72,6 +72,10 @@ func (bridge *Bridge) GetIMAPSSL() bool {
 }
 
 func (bridge *Bridge) SetIMAPSSL(ctx context.Context, newSSL bool) error {
+	if !newSSL {
+		return fmt.Errorf("mail listeners require implicit TLS")
+	}
+
 	if newSSL == bridge.vault.GetIMAPSSL() {
 		return nil
 	}
@@ -108,6 +112,10 @@ func (bridge *Bridge) GetSMTPSSL() bool {
 }
 
 func (bridge *Bridge) SetSMTPSSL(ctx context.Context, newSSL bool) error {
+	if !newSSL {
+		return fmt.Errorf("mail listeners require implicit TLS")
+	}
+
 	if newSSL == bridge.vault.GetSMTPSSL() {
 		return nil
 	}

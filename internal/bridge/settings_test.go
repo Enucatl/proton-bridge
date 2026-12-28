@@ -113,6 +113,8 @@ func TestBridge_Settings_IMAPSSL(t *testing.T) {
 	withEnv(t, func(ctx context.Context, s *server.Server, netCtl *proton.NetCtl, locator bridge.Locator, storeKey []byte) {
 		withBridge(ctx, t, s.GetHostURL(), netCtl, locator, storeKey, func(bridge *bridge.Bridge, _ *bridgeMocks.Mocks) {
 			require.True(t, bridge.GetIMAPSSL())
+			require.ErrorContains(t, bridge.SetIMAPSSL(ctx, false), "mail listeners require implicit TLS")
+			require.True(t, bridge.GetIMAPSSL())
 		})
 	})
 }
@@ -137,6 +139,8 @@ func TestBridge_Settings_SMTPPort(t *testing.T) {
 func TestBridge_Settings_SMTPSSL(t *testing.T) {
 	withEnv(t, func(ctx context.Context, s *server.Server, netCtl *proton.NetCtl, locator bridge.Locator, storeKey []byte) {
 		withBridge(ctx, t, s.GetHostURL(), netCtl, locator, storeKey, func(bridge *bridge.Bridge, _ *bridgeMocks.Mocks) {
+			require.True(t, bridge.GetSMTPSSL())
+			require.ErrorContains(t, bridge.SetSMTPSSL(ctx, false), "mail listeners require implicit TLS")
 			require.True(t, bridge.GetSMTPSSL())
 		})
 	})
