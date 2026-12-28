@@ -81,9 +81,10 @@ func (cs *coloredStdOutHook) Levels() []logrus.Level {
 
 func (cs *coloredStdOutHook) Fire(entry *logrus.Entry) error {
 	// The formatter reads Logger.Out outside the logger lock.
-	entry = entry.Dup()
-	entry.Logger = cs.logger
-	bytes, err := cs.formatter.Format(entry)
+	consoleEntry := *entry
+	consoleEntry.Logger = cs.logger
+	consoleEntry.Buffer = nil
+	bytes, err := cs.formatter.Format(&consoleEntry)
 	if err != nil {
 		return err
 	}

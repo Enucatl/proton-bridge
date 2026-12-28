@@ -121,3 +121,29 @@ func TestColoredStdOutHookConcurrentOutputChange(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+type formatterFunc func(*logrus.Entry) ([]byte, error)
+
+func (format formatterFunc) Format(entry *logrus.Entry) ([]byte, error) {
+	return format(entry)
+}
+
+func TestColoredStdOutHookPreservesWarning(t *testing.T) {
+	hook := newColoredStdOutHook()
+	formatter := hook.formatter
+	var line []byte
+	hook.formatter = formatterFunc(func(entry *logrus.Entry) ([]byte, error) {
+		var err error
+		line, err = formatter.Format(entry)
+		return nil, err
+	})
+
+	logger := logrus.New()
+	entry := logrus.NewEntry(logger)
+	entry.Level = logrus.WarnLevel
+	entry.Message = "closing connection"
+	require.NoError(t, hook.Fire(entry))
+	require.Contains(t, string(line), "WARN")
+	require.Contains(t, string(line), "closing connection")
+	require.Same(t, logger, entry.Logger)
+}
