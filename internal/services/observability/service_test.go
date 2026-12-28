@@ -18,7 +18,6 @@
 package observability
 
 import (
-	"context"
 	"path/filepath"
 	"testing"
 	"time"
@@ -52,7 +51,6 @@ func TestService_cacheFile_AllMetricsCacheable(t *testing.T) {
 
 	s := NewTestService()
 	s.cachePath = cachePath
-	s.ctx = context.Background()
 
 	testMetrics := []proton.ObservabilityMetric{
 		{
@@ -100,7 +98,6 @@ func TestService_cacheFile_SomeMetricsCacheable(t *testing.T) {
 
 	s := NewTestService()
 	s.cachePath = cachePath
-	s.ctx = context.Background()
 
 	testMetricsCacheable := []proton.ObservabilityMetric{
 		{

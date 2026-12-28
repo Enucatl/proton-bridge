@@ -19,6 +19,7 @@ package user
 
 import (
 	"context"
+	"net/http"
 	"testing"
 
 	"github.com/ProtonMail/go-proton-api"
@@ -27,19 +28,27 @@ import (
 )
 
 func TestContainerDoesNotUploadTelemetry(t *testing.T) {
-	// No API client or reporter: reaching parsing or upload would panic.
+	// Malformed data is discarded without parsing.
 	if err := new(User).SendTelemetry(context.Background(), []byte("invalid telemetry")); err != nil {
 		t.Fatal(err)
 	}
 	require.False(t, new(User).IsTelemetryEnabled(context.Background()))
 }
 
-func TestContainerUserHasNoTelemetryService(t *testing.T) {
+func TestContainerDiscardsTelemetryForLoggedInUser(t *testing.T) {
 	withAPI(t, context.Background(), func(ctx context.Context, s *server.Server, m *proton.Manager) {
 		withAccount(t, s, "username", "password", nil, func(string, []string) {
 			withUser(t, ctx, s, m, "username", "password", func(user *User) {
-				require.Nil(t, user.telemetryService)
 				require.False(t, user.IsTelemetryEnabled(ctx))
+
+				s.AddStatusHook(func(req *http.Request) (int, bool) {
+					if req.URL.Path == "/data/v1/stats" {
+						t.Error("received telemetry upload")
+						return http.StatusBadRequest, true
+					}
+					return 0, false
+				})
+				require.NoError(t, user.SendTelemetry(ctx, []byte(`{"MeasurementGroup":"proton.any.test"}`)))
 			})
 		})
 	})

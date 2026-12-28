@@ -20,7 +20,6 @@ package user
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"fmt"
 	"time"
 
@@ -38,7 +37,6 @@ import (
 	"github.com/ProtonMail/proton-bridge/v3/internal/services/sendrecorder"
 	"github.com/ProtonMail/proton-bridge/v3/internal/services/smtp"
 	"github.com/ProtonMail/proton-bridge/v3/internal/services/syncservice"
-	telemetryservice "github.com/ProtonMail/proton-bridge/v3/internal/services/telemetry"
 	"github.com/ProtonMail/proton-bridge/v3/internal/services/userevents"
 	"github.com/ProtonMail/proton-bridge/v3/internal/services/useridentity"
 	"github.com/ProtonMail/proton-bridge/v3/internal/telemetry"
@@ -79,17 +77,13 @@ type User struct {
 
 	maxSyncMemory uint64
 
-	panicHandler     async.PanicHandler
-	telemetryManager telemetry.Availability
+	panicHandler async.PanicHandler
 
 	eventService        *userevents.Service
 	identityService     *useridentity.Service
 	smtpService         *smtp.Service
 	imapService         *imapservice.Service
-	telemetryService    *telemetryservice.Service
 	notificationService *notifications.Service
-
-	observabilityService *observability.Service
 
 	serviceGroup *orderedtasks.OrderedCancelGroup
 }
@@ -103,7 +97,7 @@ func New(
 	crashHandler async.PanicHandler,
 	showAllMail bool,
 	maxSyncMemory uint64,
-	telemetryManager telemetry.Availability,
+	_ telemetry.Availability,
 	imapServerManager imapservice.IMAPServerManager,
 	smtpServerManager smtp.ServerManager,
 	eventSubscription events.Subscription,
@@ -123,7 +117,6 @@ func New(
 		crashHandler,
 		showAllMail,
 		maxSyncMemory,
-		telemetryManager,
 		imapServerManager,
 		smtpServerManager,
 		eventSubscription,
@@ -156,7 +149,6 @@ func newImpl(
 	crashHandler async.PanicHandler,
 	showAllMail bool,
 	maxSyncMemory uint64,
-	telemetryManager telemetry.Availability,
 	imapServerManager imapservice.IMAPServerManager,
 	smtpServerManager smtp.ServerManager,
 	eventSubscription events.Subscription,
@@ -230,12 +222,8 @@ func newImpl(
 
 		panicHandler: crashHandler,
 
-		telemetryManager: telemetryManager,
-
 		serviceGroup: orderedtasks.NewOrderedCancelGroup(crashHandler),
 		smtpService:  nil,
-
-		observabilityService: observabilityService,
 	}
 
 	user.eventService = userevents.NewService(
@@ -333,9 +321,6 @@ func newImpl(
 
 	// Start Identity Service
 	user.identityService.Start(ctx, user.serviceGroup)
-
-	// Add user client to observability service
-	observabilityService.RegisterUserClient(user.id, client, user.telemetryService, userPlan)
 
 	// Start Notification service
 	user.notificationService.Start(ctx, user.serviceGroup)
@@ -629,9 +614,6 @@ func (user *User) Logout(ctx context.Context, withAPI, withData bool) error {
 
 	user.tasks.CancelAndWait()
 
-	// Close user observability service.
-	user.observabilityService.DeregisterUserClient(user.id)
-
 	// Stop Services
 	user.serviceGroup.CancelAndWait()
 
@@ -665,9 +647,6 @@ func (user *User) Close() {
 	// Stop any ongoing background tasks.
 	user.tasks.CancelAndWait()
 
-	// Close user observability service.
-	user.observabilityService.DeregisterUserClient(user.id)
-
 	// Stop Services
 	user.serviceGroup.CancelAndWait()
 
@@ -689,35 +668,13 @@ func (user *User) Close() {
 	}
 }
 
-// IsTelemetryEnabled check if the telemetry is enabled or disabled for this user.
-func (user *User) IsTelemetryEnabled(ctx context.Context) bool {
-	if user.telemetryService == nil {
-		return false
-	}
-
-	return user.telemetryService.IsTelemetryEnabled(ctx)
+// IsTelemetryEnabled reports the headless Bridge telemetry policy.
+func (user *User) IsTelemetryEnabled(context.Context) bool {
+	return false
 }
 
-// SendTelemetry send telemetry request.
-func (user *User) SendTelemetry(ctx context.Context, data []byte) error {
-	if user.telemetryService == nil {
-		return nil
-	}
-	var req proton.SendStatsReq
-	if err := json.Unmarshal(data, &req); err != nil {
-		user.log.WithError(err).Error("Failed to build telemetry request.")
-		if err := user.reporter.ReportMessageWithContext("Failed to build telemetry request.", reporter.Context{
-			"error": err,
-		}); err != nil {
-			logrus.WithError(err).Error("Failed to report telemetry request build error")
-		}
-		return err
-	}
-	err := user.client.SendDataEvent(ctx, req)
-	if err != nil {
-		user.log.WithError(err).Error("Failed to send telemetry.")
-		return err
-	}
+// SendTelemetry discards telemetry in headless Bridge.
+func (user *User) SendTelemetry(context.Context, []byte) error {
 	return nil
 }
 
