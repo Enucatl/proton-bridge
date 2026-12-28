@@ -17,7 +17,7 @@ RUN go build -mod=readonly -tags=container,netgo,osusergo,sqlite_omit_load_exten
     -trimpath -buildvcs=false -ldflags '-s -w' \
     -o headless-dist/runtime-probe ./utils/headless/probe.go
 
-FROM gcr.io/distroless/base-nossl-debian13:nonroot@sha256:8c563c1fb5e120606f0d85733049775faed6192e2bd2223ef283a5393eec22b9 AS debian
+FROM gcr.io/distroless/base-nossl-debian13:nonroot@sha256:a6d287ece9070d33e24682f426e24c95f3ee30ca5a5ffc0826d6be87aba0441b AS debian
 FROM debian AS runtime
 
 LABEL org.opencontainers.image.source="https://github.com/Enucatl/proton-bridge"
