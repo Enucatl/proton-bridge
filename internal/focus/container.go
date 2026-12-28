@@ -25,10 +25,10 @@ import (
 )
 
 // The engine retains its focus interface; containers have no desktop service.
-type Service struct{ raiseCh chan struct{} }
+type Service struct{}
 
 func NewService(_ interface{ ProvideSettingsPath() (string, error) }, _ *semver.Version, _ async.PanicHandler) (*Service, error) {
-	return &Service{raiseCh: make(chan struct{})}, nil
+	return &Service{}, nil
 }
-func (s *Service) GetRaiseCh() <-chan struct{} { return s.raiseCh }
-func (s *Service) Close()                      { close(s.raiseCh) }
+func (*Service) GetRaiseCh() <-chan struct{} { return nil }
+func (*Service) Close()                      {}

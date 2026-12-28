@@ -1005,11 +1005,7 @@ func eventuallyDial(addr string) (cli *client.Client, err error) {
 	sleep := 1 * time.Second
 	dialer := &net.Dialer{Timeout: 30 * time.Second}
 	for range 5 {
-		if constants.IsContainer {
-			cli, err = client.DialWithDialerTLS(dialer, addr, &tls.Config{InsecureSkipVerify: true})
-		} else {
-			cli, err = client.DialWithDialer(dialer, addr)
-		}
+		cli, err = client.DialWithDialerTLS(dialer, addr, &tls.Config{InsecureSkipVerify: true})
 		if err == nil {
 			cli.Timeout = 30 * time.Second
 			return cli, nil

@@ -15,8 +15,6 @@
 // You should have received a copy of the GNU General Public License
 // along with Proton Mail Bridge. If not, see <https://www.gnu.org/licenses/>.
 
-//go:build container
-
 package cli
 
 import (
@@ -31,7 +29,7 @@ import (
 	"github.com/abiosoft/readline"
 )
 
-func TestContainerCommands(t *testing.T) {
+func TestHeadlessCommands(t *testing.T) {
 	eventCh := make(chan events.Event)
 	close(eventCh)
 	quitCh := make(chan struct{})
@@ -53,18 +51,18 @@ func TestContainerCommands(t *testing.T) {
 		{"clear", "accounts"}, {"clear", "everything"}, {"updates"}, {"telemetry"},
 		{"change", "imap-port"}, {"change", "smtp-port"},
 		{"change", "imap-security"}, {"change", "smtp-security"},
-		{"cert", "import"}, {"configure-apple-mail"},
+		{"cert", "import"}, {"cert", "status"}, {"cert", "install"}, {"cert", "uninstall"}, {"configure-apple-mail"},
 	} {
 		if command, remaining := root.FindCmd(path); command != nil && len(remaining) == 0 {
-			t.Errorf("desktop command available in container: %v", path)
+			t.Errorf("unsupported headless command is available: %v", path)
 		}
 	}
 	for _, path := range [][]string{
-		{"login"}, {"list"}, {"change", "mode"},
+		{"login"}, {"list"}, {"version"}, {"change", "mode"},
 		{"change", "change-location"}, {"cert", "export"},
 	} {
 		if command, remaining := root.FindCmd(path); command == nil || len(remaining) != 0 {
-			t.Errorf("container command missing: %v", path)
+			t.Errorf("headless command missing: %v", path)
 		}
 	}
 }

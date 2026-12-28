@@ -64,6 +64,9 @@ last:
 MAKE
     printf 'original\n' > mail.txt
     printf 'original\n' > second.txt
+    mkdir internal
+    printf 'original\n' > internal/upstream.go
+    printf "legacy\n" > internal/removed.go
     mkdir -p "$(dirname "$policy_path")"
     printf 'original\n' > "$policy_path"
     git add .
@@ -83,6 +86,7 @@ headless-smoke:
 	./utils/headless/smoke.sh
 MAKE
     printf 'fork behavior\n' > fork.txt
+    printf 'old API\n' > internal/container.go
     if [[ $1 == conflict ]]; then
         printf 'fork behavior\n' > mail.txt
         printf 'fork behavior\n' > second.txt
@@ -95,6 +99,7 @@ MAKE
     BASE_SHA=$(git rev-parse HEAD)
     git clone -q --bare . "$stage/origin"
     cd "$stage/upstream"
+    git rm -q internal/removed.go
     sed -i 's/1.0.0/1.1.0/' Makefile
     if [[ $1 == conflict ]]; then
         printf 'upstream behavior\n' > mail.txt
@@ -183,12 +188,15 @@ grep -Fxq conflicts=true "$GITHUB_OUTPUT"
 printf 'fork and upstream behavior\n' > mail.txt
 printf 'fork and upstream behavior\n' > second.txt
 printf 'Preserved both behaviors.\n' > "$SYNC_STATE/codex-summary.md"
+printf 'new API\n' > internal/container.go
 run package
 git merge --abort
 run verify
 test "$(git show -s --format=%P HEAD)" = "$BASE_SHA $UPSTREAM_SHA"
 grep -Fxq 'fork and upstream behavior' mail.txt
+grep -Fxq 'new API' internal/container.go
 run publish
+grep -Fq 'internal/container.go' "$stage/pr-body"
 grep -Fq 'Preserved both behaviors.' "$stage/pr-body"
 
 fixture conflict
@@ -205,6 +213,12 @@ fixture conflict
 run merge
 printf 'resolved\n' > mail.txt
 printf 'resolved\n' > second.txt
+printf "legacy\n" > internal/removed.go
+reject package "Out-of-scope agent change: internal/removed.go"
+git rm -qf internal/removed.go
+printf 'unrelated change\n' > internal/upstream.go
+reject package 'Out-of-scope agent change: internal/upstream.go'
+git restore internal/upstream.go --source=HEAD --staged --worktree
 printf 'unrelated agent change\n' > fork.txt
 reject package 'Out-of-scope agent change: fork.txt'
 # The fresh verifier also rejects a forged patch that bypasses agent packaging.

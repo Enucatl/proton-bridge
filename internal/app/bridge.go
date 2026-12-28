@@ -70,14 +70,9 @@ func withBridge(
 	}
 
 	// Create the underlying dialer used by the bridge.
-	// It only connects to trusted servers and reports any untrusted servers it finds.
-	var tlsReporter dialer.Reporter
-	if !constants.IsContainer {
-		tlsReporter = dialer.NewTLSReporter(constants.APIHost, constants.AppVersion(version.Original()), identifier, dialer.TrustedAPIPins)
-	}
 	pinningDialer := dialer.NewPinningTLSDialer(
 		dialer.NewBasicTLSDialer(constants.APIHost),
-		tlsReporter,
+		nil,
 		dialer.NewTLSPinChecker(dialer.TrustedAPIPins),
 	)
 
@@ -128,11 +123,7 @@ func withBridge(
 	}
 
 	// Ensure we close bridge when we exit.
-	closeCtx := c.Context
-	if constants.IsContainer {
-		closeCtx = context.Background()
-	}
-	defer bridge.Close(closeCtx)
+	defer bridge.Close(context.Background())
 
 	return fn(bridge, eventCh)
 }

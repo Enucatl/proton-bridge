@@ -19,16 +19,8 @@
 
 package vault
 
-import "fmt"
-
 // ApplyContainerPolicy stores the fixed service settings and selected TLS paths in one update.
 func (vault *Vault) ApplyContainerPolicy(certPath, keyPath string) error {
-	if certPath != "" || keyPath != "" {
-		if _, _, err := readPEMCert(certPath, keyPath); err != nil {
-			return fmt.Errorf("invalid certificate: %w", err)
-		}
-	}
-
 	vault.lock.Lock()
 	defer vault.lock.Unlock()
 

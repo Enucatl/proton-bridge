@@ -21,14 +21,11 @@ package cli
 import (
 	"errors"
 	"fmt"
-	"os"
-	"runtime"
 
 	"github.com/ProtonMail/gluon/async"
 	"github.com/ProtonMail/proton-bridge/v3/internal/bridge"
 	"github.com/ProtonMail/proton-bridge/v3/internal/constants"
 	"github.com/ProtonMail/proton-bridge/v3/internal/events"
-	"github.com/ProtonMail/proton-bridge/v3/internal/platform"
 	"github.com/ProtonMail/proton-bridge/v3/pkg/restarter"
 
 	"github.com/abiosoft/ishell"
@@ -66,34 +63,8 @@ func New(
 
 	// We want to exit at the first Ctrl+C. By default, ishell requires two.
 	fe.Interrupt(func(_ *ishell.Context, _ int, _ string) {
-		if constants.IsContainer {
-			fe.Stop()
-			return
-		}
-		os.Exit(1)
+		fe.Stop()
 	})
-
-	// Clear commands.
-	if !constants.IsContainer {
-		clearCmd := &ishell.Cmd{
-			Name:    "clear",
-			Help:    "remove stored accounts and preferences. (alias: cl)",
-			Aliases: []string{"cl"},
-		}
-		clearCmd.AddCmd(&ishell.Cmd{
-			Name:    "accounts",
-			Help:    "remove all accounts from keychain. (aliases: a, k, keychain)",
-			Aliases: []string{"a", "k", "keychain"},
-			Func:    fe.deleteAccounts,
-		})
-		clearCmd.AddCmd(&ishell.Cmd{
-			Name:    "everything",
-			Help:    "remove everything",
-			Aliases: []string{"a", "k", "keychain"},
-			Func:    fe.deleteEverything,
-		})
-		fe.AddCmd(clearCmd)
-	}
 
 	// Change commands.
 	changeCmd := &ishell.Cmd{
@@ -113,30 +84,6 @@ func New(
 		Help: "change the location of the encrypted message cache",
 		Func: fe.setGluonLocation,
 	})
-	if !constants.IsContainer {
-		changeCmd.AddCmd(&ishell.Cmd{
-			Name: "imap-port",
-			Help: "change port number of IMAP server.",
-			Func: fe.changeIMAPPort,
-		})
-		changeCmd.AddCmd(&ishell.Cmd{
-			Name: "smtp-port",
-			Help: "change port number of SMTP server.",
-			Func: fe.changeSMTPPort,
-		})
-		changeCmd.AddCmd(&ishell.Cmd{
-			Name:    "imap-security",
-			Help:    "change IMAP SSL settings servers.(alias: ssl-imap, starttls-imap)",
-			Aliases: []string{"ssl-imap", "starttls-imap"},
-			Func:    fe.changeIMAPSecurity,
-		})
-		changeCmd.AddCmd(&ishell.Cmd{
-			Name:    "smtp-security",
-			Help:    "change SMTP SSL settings servers.(alias: ssl-smtp, starttls-smtp)",
-			Aliases: []string{"ssl-smtp", "starttls-smtp"},
-			Func:    fe.changeSMTPSecurity,
-		})
-	}
 	fe.AddCmd(changeCmd)
 
 	// DoH commands.
@@ -156,53 +103,17 @@ func New(
 	})
 	fe.AddCmd(dohCmd)
 
-	//goland:noinspection GoBoolExpressions
-	if !constants.IsContainer && runtime.GOOS == platform.MACOS {
-		// Apple Mail commands.
-		configureCmd := &ishell.Cmd{
-			Name: "configure-apple-mail",
-			Help: "configures Apple Mail to use ProtonMail Bridge",
-			Func: fe.configureAppleMail,
-		}
-		fe.AddCmd(configureCmd)
-	}
-
 	// TLS commands.
 	certCmd := &ishell.Cmd{
 		Name: "cert",
 		Help: "manage the TLS certificate used by Bridge",
 	}
 
-	//goland:noinspection GoBoolExpressions
-	if !constants.IsContainer && runtime.GOOS == platform.MACOS {
-		certCmd.AddCmd(&ishell.Cmd{
-			Name: "status",
-			Help: "check if the TLS certificate used by Bridge is installed in the OS keychain",
-			Func: fe.tlsCertStatus,
-		})
-		certCmd.AddCmd(&ishell.Cmd{
-			Name: "install",
-			Help: "install TLS certificate used by Bridge in the OS keychain",
-			Func: fe.installTLSCert,
-		})
-		certCmd.AddCmd(&ishell.Cmd{
-			Name: "uninstall",
-			Help: "uninstall the TLS certificate used by Bridge from the OS keychain",
-			Func: fe.uninstallTLSCert,
-		})
-	}
 	certCmd.AddCmd(&ishell.Cmd{
 		Name: "export",
 		Help: "export the TLS certificate used by Bridge",
 		Func: fe.exportTLSCerts,
 	})
-	if !constants.IsContainer {
-		certCmd.AddCmd(&ishell.Cmd{
-			Name: "import",
-			Help: "import a TLS certificate to be used by Bridge",
-			Func: fe.importTLSCerts,
-		})
-	}
 	fe.AddCmd(certCmd)
 
 	// All mail visibility commands.
@@ -221,50 +132,6 @@ func New(
 		Func: fe.showAllMail,
 	})
 	fe.AddCmd(allMailCmd)
-
-	// Updates commands.
-	if !constants.IsContainer {
-		updatesCmd := &ishell.Cmd{
-			Name: "updates",
-			Help: "manage bridge updates",
-		}
-		updatesCmd.AddCmd(&ishell.Cmd{
-			Name: "check",
-			Help: "check for Bridge updates",
-			Func: fe.checkUpdates,
-		})
-		autoUpdatesCmd := &ishell.Cmd{
-			Name: "autoupdates",
-			Help: "manage bridge updates",
-		}
-		updatesCmd.AddCmd(autoUpdatesCmd)
-		autoUpdatesCmd.AddCmd(&ishell.Cmd{
-			Name: "enable",
-			Help: "automatically keep bridge up to date",
-			Func: fe.enableAutoUpdates,
-		})
-		autoUpdatesCmd.AddCmd(&ishell.Cmd{
-			Name: "disable",
-			Help: "require bridge to be manually updated",
-			Func: fe.disableAutoUpdates,
-		})
-		updatesChannelCmd := &ishell.Cmd{
-			Name: "channel",
-			Help: "switch updates channel",
-		}
-		updatesCmd.AddCmd(updatesChannelCmd)
-		updatesChannelCmd.AddCmd(&ishell.Cmd{
-			Name: "early",
-			Help: "switch to the early-access updates channel",
-			Func: fe.selectEarlyChannel,
-		})
-		updatesChannelCmd.AddCmd(&ishell.Cmd{
-			Name: "stable",
-			Help: "switch to the stable updates channel",
-			Func: fe.selectStableChannel,
-		})
-		fe.AddCmd(updatesCmd)
-	}
 
 	// Print info commands.
 	fe.AddCmd(&ishell.Cmd{
@@ -342,25 +209,6 @@ func New(
 		Func: fe.badEventLogout,
 	})
 	fe.AddCmd(badEventCmd)
-
-	// Telemetry commands
-	if !constants.IsContainer {
-		telemetryCmd := &ishell.Cmd{
-			Name: "telemetry",
-			Help: "choose whether usage diagnostics are collected or not",
-		}
-		telemetryCmd.AddCmd(&ishell.Cmd{
-			Name: "enable",
-			Help: "usage diagnostics collection will be enabled",
-			Func: fe.enableTelemetry,
-		})
-		telemetryCmd.AddCmd(&ishell.Cmd{
-			Name: "disable",
-			Help: "usage diagnostics collection will be disabled",
-			Func: fe.disableTelemetry,
-		})
-		fe.AddCmd(telemetryCmd)
-	}
 
 	dbgCmd := &ishell.Cmd{
 		Name: "debug",

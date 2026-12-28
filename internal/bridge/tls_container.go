@@ -1,5 +1,3 @@
-//go:build container
-
 // Copyright (c) 2026 Proton AG
 //
 // This file is part of Proton Mail Bridge.
@@ -17,6 +15,11 @@
 // You should have received a copy of the GNU General Public License
 // along with Proton Mail Bridge.  If not, see <https://www.gnu.org/licenses/>.
 
-package constants
+//go:build container
 
-const IsContainer = true
+package bridge
+
+// ActiveCertificateChain returns the read-only DER chain shared by IMAP and SMTP.
+func (bridge *Bridge) ActiveCertificateChain() [][]byte {
+	return bridge.tlsConfig.Certificates[0].Certificate
+}

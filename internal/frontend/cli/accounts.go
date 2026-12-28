@@ -25,7 +25,6 @@ import (
 
 	"github.com/ProtonMail/go-proton-api"
 	"github.com/ProtonMail/proton-bridge/v3/internal/bridge"
-	"github.com/ProtonMail/proton-bridge/v3/internal/certs"
 	"github.com/ProtonMail/proton-bridge/v3/internal/constants"
 	"github.com/ProtonMail/proton-bridge/v3/internal/hv"
 	"github.com/ProtonMail/proton-bridge/v3/internal/vault"
@@ -86,20 +85,7 @@ func (f *frontendCLI) showAccountInfo(c *ishell.Context) {
 }
 
 func (f *frontendCLI) showAccountAddressInfo(user bridge.UserInfo, address string) {
-	const (
-		StartTLS = "STARTTLS"
-		SSL      = "SSL"
-	)
-
-	imapSecurity := StartTLS
-	if f.bridge.GetIMAPSSL() {
-		imapSecurity = SSL
-	}
-
-	smtpSecurity := StartTLS
-	if f.bridge.GetSMTPSSL() {
-		smtpSecurity = SSL
-	}
+	const security = "SSL"
 
 	f.Println(bold("Configuration for " + address))
 	f.Printf("IMAP Settings\nAddress:   %s\nIMAP port: %d\nUsername:  %s\nPassword:  %s\nSecurity:  %s\n",
@@ -107,7 +93,7 @@ func (f *frontendCLI) showAccountAddressInfo(user bridge.UserInfo, address strin
 		f.bridge.GetIMAPPort(),
 		address,
 		user.BridgePass,
-		imapSecurity,
+		security,
 	)
 	f.Println("")
 	f.Printf("SMTP Settings\nAddress:   %s\nSMTP port: %d\nUsername:  %s\nPassword:  %s\nSecurity:  %s\n",
@@ -115,7 +101,7 @@ func (f *frontendCLI) showAccountAddressInfo(user bridge.UserInfo, address strin
 		f.bridge.GetSMTPPort(),
 		address,
 		user.BridgePass,
-		smtpSecurity,
+		security,
 	)
 	f.Println("")
 }
@@ -244,21 +230,8 @@ func (f *frontendCLI) loginAccountHv(c *ishell.Context, loginName string, passwo
 		return
 	}
 
-	if constants.IsContainer {
-		if !f.loginTwoFactor(c, client, auth) {
-			return
-		}
-	} else if auth.TwoFA.Enabled&proton.HasTOTP != 0 {
-		code := f.readStringInAttempts("Two factor code", c.ReadLine, isNotEmpty)
-		if code == "" {
-			f.printAndLogError("Cannot login: need two factor code")
-			return
-		}
-
-		if err := client.Auth2FA(context.Background(), proton.Auth2FAReq{TwoFactorCode: code}); err != nil {
-			f.printAndLogError("Cannot login: ", err)
-			return
-		}
+	if !f.loginTwoFactor(c, client, auth) {
+		return
 	}
 
 	userID, err := f.bridge.LoginUser(context.Background(), client, auth, keyPass, hvDetails)
@@ -384,12 +357,15 @@ func (f *frontendCLI) configureAppleMail(c *ishell.Context) {
 		return
 	}
 
-	cert, _ := f.bridge.GetBridgeTLSCert()
-	installer := certs.NewInstaller()
-	if !installer.IsCertInstalled(cert) {
+	installed, err := f.bridge.IsTLSCertificateInstalled()
+	if err != nil {
+		f.printAndLogError(err)
+		return
+	}
+	if !installed {
 		f.Println("Apple Mail requires that a TLS certificate for bridge IMAP and SMTP server is installed in your system keychain.")
 		f.Println("Please provide your credentials in the system popup dialog in order to continue.")
-		if err := installer.InstallCert(cert); err != nil {
+		if err := f.bridge.InstallTLSCertificate(); err != nil {
 			f.printAndLogError(err)
 			return
 		}

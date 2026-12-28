@@ -72,6 +72,10 @@ func (bridge *Bridge) GetIMAPSSL() bool {
 }
 
 func (bridge *Bridge) SetIMAPSSL(ctx context.Context, newSSL bool) error {
+	if !newSSL {
+		return fmt.Errorf("mail listeners require implicit TLS")
+	}
+
 	if newSSL == bridge.vault.GetIMAPSSL() {
 		return nil
 	}
@@ -108,6 +112,10 @@ func (bridge *Bridge) GetSMTPSSL() bool {
 }
 
 func (bridge *Bridge) SetSMTPSSL(ctx context.Context, newSSL bool) error {
+	if !newSSL {
+		return fmt.Errorf("mail listeners require implicit TLS")
+	}
+
 	if newSSL == bridge.vault.GetSMTPSSL() {
 		return nil
 	}
@@ -314,7 +322,7 @@ func (bridge *Bridge) GetKnowledgeBaseSuggestions(userInput string) (kb.ArticleL
 	return kb.GetSuggestions(userInput)
 }
 
-// FactoryReset deletes all users, wipes the vault, and deletes all files.
+// FactoryReset deletes all users, wipes the vault, and preserves the Windows mail TLS identity.
 // Note: it does not clear the keychain. The only entry in the keychain is the vault password,
 // which we need at next startup to decrypt the vault.
 func (bridge *Bridge) FactoryReset(ctx context.Context) {
@@ -333,7 +341,7 @@ func (bridge *Bridge) FactoryReset(ctx context.Context) {
 		logPkg.WithError(err).Error("Failed to reset vault")
 	}
 
-	// Lastly, delete all files except the vault.
+	// Lastly, clear data paths while retaining the vault and Windows mail TLS identity.
 	if err := bridge.locator.Clear(bridge.vault.Path()); err != nil {
 		logPkg.WithError(err).Error("Failed to clear data paths")
 	}

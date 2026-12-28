@@ -45,8 +45,9 @@ type Settings struct {
 	AutoUpdate        bool
 	TelemetryDisabled bool
 
-	LastVersion string
-	FirstStart  bool
+	LastVersion                        string
+	FirstStart                         bool
+	PendingWindowsCertificateMigration bool
 
 	MaxSyncMemory uint64
 
@@ -81,8 +82,8 @@ func newDefaultSettings(gluonDir string) Settings {
 
 		IMAPPort: imapPort,
 		SMTPPort: smtpPort,
-		IMAPSSL:  false,
-		SMTPSSL:  false,
+		IMAPSSL:  true,
+		SMTPSSL:  true,
 
 		UpdateChannel: updater.DefaultUpdateChannel,
 		UpdateRollout: rand.Float64(), //nolint:gosec

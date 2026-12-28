@@ -1,5 +1,3 @@
-//go:build !container
-
 // Copyright (c) 2026 Proton AG
 //
 // This file is part of Proton Mail Bridge.
@@ -15,8 +13,26 @@
 // GNU General Public License for more details.
 //
 // You should have received a copy of the GNU General Public License
-// along with Proton Mail Bridge.  If not, see <https://www.gnu.org/licenses/>.
+// along with Proton Mail Bridge. If not, see <https://www.gnu.org/licenses/>.
 
-package constants
+package locations
 
-const IsContainer = false
+import (
+	"os"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestClearPreservesWindowsMailIdentity(t *testing.T) {
+	l := newTestLocations(t)
+	data := []byte("protected identity")
+	require.NoError(t, os.WriteFile(l.GetMailTLSPath(), data, 0o600))
+
+	require.NoError(t, l.Clear())
+
+	got, err := os.ReadFile(l.GetMailTLSPath())
+	require.NoError(t, err)
+	require.Equal(t, data, got)
+	require.NoDirExists(t, l.getLogsPath())
+}

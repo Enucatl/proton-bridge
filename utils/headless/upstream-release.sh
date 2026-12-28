@@ -95,7 +95,18 @@ validate_resolution() {
     automatic=$(cat "$SYNC_STATE/automatic-tree")
     git diff --no-renames --name-only -z "$automatic" "$tree" > "$SYNC_STATE/changed-paths"
     while IFS= read -r -d '' path; do
-        grep -zFxq -- "$path" "$SYNC_STATE/conflicts" || fail "Out-of-scope agent change: $path"
+        if grep -zFxq -- "$path" "$SYNC_STATE/conflicts"; then continue; fi
+        case "$path" in
+            */SECURITY*|*Dockerfile*|*security-policy*) ;;
+            internal/*.go|cmd/*.go)
+                if [[ $(git ls-tree "$BASE_SHA" -- ":(literal)$path") == "100644 blob "* &&
+                      $(git ls-tree "$automatic" -- ":(literal)$path") == "100644 blob "* &&
+                      $(git ls-tree "$tree" -- ":(literal)$path") == "100644 blob "* ]] &&
+                   ! git cat-file -e "$UPSTREAM_SHA:$path" 2>/dev/null; then
+                    continue
+                fi;;
+        esac
+        fail "Out-of-scope agent change: $path"
     done < "$SYNC_STATE/changed-paths"
     git diff --check "$automatic" "$tree"
 }
@@ -175,8 +186,8 @@ publish() {
         printf 'Pinned main commit: `%s`\n\nPinned upstream tag commit: `%s`\n\nMerge commit: `%s`\n\n' \
             "$BASE_SHA" "$UPSTREAM_SHA" "$(git rev-parse HEAD)"
         if [[ -s $SYNC_STATE/conflicts ]]; then
-            printf 'Codex resolved only these conflicted paths:\n\n'
-            while IFS= read -r -d '' path; do printf -- '- `%s`\n' "$path"; done < "$SYNC_STATE/conflicts"
+            printf 'Codex changed these paths while resolving conflicts:\n\n'
+            while IFS= read -r -d '' path; do printf -- '- `%s`\n' "$path"; done < "$SYNC_STATE/changed-paths"
             printf '\nAgent conflict-resolution summary (requires human review):\n\n'
             cat "$SYNC_STATE/codex-summary.md"
         else

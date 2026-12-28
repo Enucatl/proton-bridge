@@ -15,8 +15,6 @@
 // You should have received a copy of the GNU General Public License
 // along with Proton Mail Bridge.  If not, see <https://www.gnu.org/licenses/>.
 
-//go:build !container
-
 package vault_test
 
 import (
@@ -30,7 +28,9 @@ func TestVault_TLSCerts(t *testing.T) {
 	s := newVault(t)
 
 	// Check the default bridge TLS certs.
-	cert, key := s.GetBridgeTLSCert()
+	pair := s.GetCerts().Bridge
+	cert, key := pair.Cert, pair.Key
+
 	require.NotEmpty(t, cert)
 	require.NotEmpty(t, key)
 }

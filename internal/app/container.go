@@ -175,22 +175,6 @@ func runContainer(c *cli.Context) error {
 	if err := v.ApplyContainerPolicy(certPath, keyPath); err != nil {
 		return err
 	}
-	certPEM, keyPEM := v.GetBridgeTLSCert()
-	pair, err := tls.X509KeyPair(certPEM, keyPEM)
-	if err != nil {
-		return fmt.Errorf("load active TLS certificate: %w", err)
-	}
-	if _, err := certificateLeaf(pair.Certificate[0]); err != nil {
-		return err
-	}
-	// Export only the public certificate for client trust and credential-free healthchecks.
-	var publicPEM []byte
-	for _, der := range pair.Certificate {
-		publicPEM = append(publicPEM, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})...)
-	}
-	if err := os.WriteFile(filepath.Join(dataDir, "tls-cert.pem"), publicPEM, 0o600); err != nil {
-		return err
-	}
 	baseJar, err := cookiejar.New(nil)
 	if err != nil {
 		return err
@@ -214,6 +198,22 @@ func runContainer(c *cli.Context) error {
 	identifier := useragent.New()
 	return observability.WithObservability(loc, func(obs *observability.Service) error {
 		return withBridge(c, "", loc, version, identifier, obs, crashHandler, sentry.NullSentryReporter{}, v, jar, keychain.NewList(), func(b *bridge.Bridge, eventCh <-chan events.Event) error {
+			chain := b.ActiveCertificateChain()
+			if len(chain) == 0 {
+				return fmt.Errorf("active TLS certificate chain is empty")
+			}
+			if _, err := certificateLeaf(chain[0]); err != nil {
+				return err
+			}
+			// Export only the public certificate for client trust and credential-free healthchecks.
+			var publicPEM []byte
+			for _, der := range chain {
+				publicPEM = append(publicPEM, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})...)
+			}
+			if err := os.WriteFile(filepath.Join(dataDir, "tls-cert.pem"), publicPEM, 0o600); err != nil {
+				return err
+			}
+
 			var frontendErr error
 			if c.Bool("cli") && ctx.Err() == nil {
 				frontendErr = bridgeCLI.New(b, restarter.New(""), eventCh, crashHandler, ctx.Done()).Loop()

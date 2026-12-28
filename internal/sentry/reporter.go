@@ -25,7 +25,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/Masterminds/semver/v3"
 	"github.com/ProtonMail/gluon/reporter"
 	"github.com/ProtonMail/proton-bridge/v3/internal/constants"
 	"github.com/ProtonMail/proton-bridge/v3/pkg/algo"
@@ -38,41 +37,6 @@ import (
 const hostNotDetectedField = "not-detected"
 
 var skippedFunctions = []string{} //nolint:gochecknoglobals
-
-func init() { //nolint:gochecknoinits
-	if constants.IsContainer {
-		return
-	}
-
-	sentrySyncTransport := sentry.NewHTTPSyncTransport()
-	sentrySyncTransport.Timeout = time.Second * 3
-	appVersion := constants.Version
-	version, _ := semver.NewVersion(appVersion)
-	if version != nil {
-		appVersion = version.Original()
-	}
-
-	options := sentry.ClientOptions{
-		Dsn:            constants.DSNSentry,
-		Release:        constants.AppVersion(appVersion),
-		BeforeSend:     EnhanceSentryEvent,
-		Transport:      sentrySyncTransport,
-		ServerName:     GetProtectedHostname(),
-		Environment:    constants.BuildEnv,
-		MaxBreadcrumbs: 50,
-		Debug:          false,
-		DebugWriter:    logrus.WithField("pkg", "sentry-go").WriterLevel(logrus.WarnLevel),
-	}
-
-	if err := sentry.Init(options); err != nil {
-		logrus.WithError(err).Error("Failed to initialize sentry options")
-	}
-
-	sentry.ConfigureScope(func(scope *sentry.Scope) {
-		scope.SetFingerprint([]string{"{{ default }}"})
-		scope.SetUser(sentry.User{ID: GetProtectedHostname()})
-	})
-}
 
 type hostInfoData struct {
 	hostArch    string
@@ -212,7 +176,7 @@ func (r *Reporter) ReportWarningWithContext(msg string, context map[string]any) 
 func (r *Reporter) scopedReport(context map[string]any, doReport func(scope *sentry.Scope)) error {
 	SkipDuringUnwind()
 
-	if constants.IsContainer || os.Getenv("PROTONMAIL_ENV") == "dev" {
+	if sentry.CurrentHub().Client() == nil || os.Getenv("PROTONMAIL_ENV") == "dev" {
 		return nil
 	}
 
@@ -255,7 +219,7 @@ func ReportError(r reporter.Reporter, msg string, err error) {
 
 // SkipDuringUnwind removes caller from the traceback.
 func SkipDuringUnwind() {
-	if constants.IsContainer {
+	if sentry.CurrentHub().Client() == nil {
 		return
 	}
 	pcs := make([]uintptr, 2)
@@ -302,7 +266,7 @@ func isFunctionFilteredOut(function string) bool {
 }
 
 func Flush(maxWaiTime time.Duration) {
-	if constants.IsContainer {
+	if sentry.CurrentHub().Client() == nil {
 		return
 	}
 	sentry.Flush(maxWaiTime)

@@ -36,15 +36,15 @@ func TestVault_Settings_IMAP(t *testing.T) {
 
 	// Check the default IMAP port and SSL setting.
 	require.Equal(t, ports.FindFreePortFrom(1143), s.GetIMAPPort())
-	require.Equal(t, false, s.GetIMAPSSL())
+	require.True(t, s.GetIMAPSSL())
 
 	// Modify the IMAP port and SSL setting.
 	require.NoError(t, s.SetIMAPPort(1234))
-	require.NoError(t, s.SetIMAPSSL(true))
+	require.NoError(t, s.SetIMAPSSL(false))
 
 	// Check the new IMAP port and SSL setting.
 	require.Equal(t, 1234, s.GetIMAPPort())
-	require.Equal(t, true, s.GetIMAPSSL())
+	require.False(t, s.GetIMAPSSL())
 }
 
 func TestVault_Settings_SMTP(t *testing.T) {
@@ -53,15 +53,15 @@ func TestVault_Settings_SMTP(t *testing.T) {
 
 	// Check the default SMTP port and SSL setting.
 	require.Equal(t, ports.FindFreePortFrom(1025), s.GetSMTPPort())
-	require.Equal(t, false, s.GetSMTPSSL())
+	require.True(t, s.GetSMTPSSL())
 
 	// Modify the SMTP port and SSL setting.
 	require.NoError(t, s.SetSMTPPort(1234))
-	require.NoError(t, s.SetSMTPSSL(true))
+	require.NoError(t, s.SetSMTPSSL(false))
 
 	// Check the new SMTP port and SSL setting.
 	require.Equal(t, 1234, s.GetSMTPPort())
-	require.Equal(t, true, s.GetSMTPSSL())
+	require.False(t, s.GetSMTPSSL())
 }
 
 func TestVault_Settings_GluonDir(t *testing.T) {
@@ -266,4 +266,40 @@ func Test_Settings_PasswordArchive(t *testing.T) {
 	user, err = s.AddUser("userID1", "username1", "username1@pm.me", "authUID1", "authRef1", []byte("keyPass1"))
 	require.NoError(t, err)
 	require.Equal(t, user.BridgePass(), bridgePass)
+}
+
+func TestWindowsCertificateMigrationPersistence(t *testing.T) {
+	dir := t.TempDir()
+	open := func() *vault.Vault {
+		t.Helper()
+
+		v, corrupt, err := vault.New(dir, t.TempDir(), []byte("vault key"), async.NoopPanicHandler{})
+		require.NoError(t, err)
+		require.NoError(t, corrupt)
+
+		return v
+	}
+
+	v := open()
+	require.False(t, v.PendingWindowsCertificateMigration())
+	require.NoError(t, v.RecordStartup(semver.MustParse("3.27.3"), true))
+	require.NoError(t, v.Close())
+
+	v = open()
+	require.False(t, v.GetFirstStart())
+	require.Equal(t, "3.27.3", v.GetLastVersion().String())
+	require.True(t, v.PendingWindowsCertificateMigration())
+
+	require.NoError(t, v.RecordStartup(semver.MustParse("3.28.0"), false))
+	require.True(t, v.PendingWindowsCertificateMigration())
+	require.NoError(t, v.ClearWindowsCertificateMigration())
+	require.NoError(t, v.Close())
+
+	v = open()
+	require.False(t, v.PendingWindowsCertificateMigration())
+
+	require.NoError(t, v.RecordStartup(semver.MustParse("3.28.0"), true))
+	require.NoError(t, v.Reset(t.TempDir()))
+	require.False(t, v.PendingWindowsCertificateMigration())
+	require.NoError(t, v.Close())
 }

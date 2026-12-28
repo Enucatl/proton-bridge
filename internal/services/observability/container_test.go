@@ -15,8 +15,6 @@
 // You should have received a copy of the GNU General Public License
 // along with Proton Mail Bridge.  If not, see <https://www.gnu.org/licenses/>.
 
-//go:build container
-
 package observability
 
 import (
@@ -44,24 +42,18 @@ func TestContainerDoesNotCollectMetricsOrStartWorkers(t *testing.T) {
 		service.ModifyHeartbeatInterval(0)
 		service.DeregisterUserClient("test")
 		service.Stop()
-		// No context, channels, client map, metrics, logger, cache path or ticker.
+		// No metric store or cache path is initialized.
 		require.Equal(t, &Service{}, service)
 		return wantErr
 	})
 	require.ErrorIs(t, err, wantErr)
 }
 
-func TestContainerDoesNotSendMetrics(t *testing.T) {
+func TestContainerDoesNotQueueMetricsForCaching(t *testing.T) {
 	service := NewTestService()
-	service.userClientStore["test"] = &client{
-		isTelemetryEnabled: func(context.Context) bool { return true },
-		sendMetrics: func(context.Context, proton.ObservabilityBatch) error {
-			t.Fatal("container invoked observability upload")
-			return nil
-		},
-	}
-	metrics := []proton.ObservabilityMetric{{Name: "test"}}
-	if service.dispatchViaClient(&metrics) {
-		t.Fatal("container reported metrics as sent")
-	}
+	metric := proton.ObservabilityMetric{Name: "test", ShouldCache: true}
+	service.AddMetrics(metric)
+	service.AddDistinctMetrics(SyncError, metric)
+	service.AddTimeLimitedMetric(SyncError, metric)
+	require.Empty(t, service.metricStore)
 }
