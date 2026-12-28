@@ -24,7 +24,6 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/ProtonMail/proton-bridge/v3/internal/constants"
 	"github.com/ProtonMail/proton-bridge/v3/internal/useragent"
 	"github.com/stretchr/testify/assert"
 )
@@ -44,13 +43,9 @@ func TestTLSReporter_DoubleReport(t *testing.T) {
 		r.ReportCertIssue(reportServer.URL, "myhost", "443", tls.ConnectionState{})
 	}
 
-	// Duplicate reports are recorded once; containers do not upload them.
+	// Duplicate reports are recorded once; headless does not upload them.
 	assert.Len(t, r.sentReports, 1)
-	var wantUploads int64
-	if !constants.IsContainer {
-		wantUploads = 1
-	}
-	assert.Equal(t, wantUploads, reportCounter.Load())
+	assert.Zero(t, reportCounter.Load())
 
 	// If we then report something else many times.
 	for range 10 {
@@ -58,5 +53,5 @@ func TestTLSReporter_DoubleReport(t *testing.T) {
 	}
 
 	assert.Len(t, r.sentReports, 2)
-	assert.Equal(t, wantUploads*2, reportCounter.Load())
+	assert.Zero(t, reportCounter.Load())
 }

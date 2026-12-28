@@ -17,14 +17,6 @@
 
 package dialer
 
-import (
-	"fmt"
-	"time"
-
-	"github.com/ProtonMail/proton-bridge/v3/internal/constants"
-	"github.com/go-resty/resty/v2"
-)
-
 // tlsReport is inspired by https://tools.ietf.org/html/rfc7469#section-3.
 // When a TLS key mismatch is detected, a tlsReport is posted to TLSReportURI.
 type tlsReport struct {
@@ -98,26 +90,7 @@ func newTLSReport(host, port, server string, certChain, knownPins []string, appV
 	return
 }
 
-// sendReport posts the given TLS report to the standard TLS Report URI.
-func sendReport(report tlsReport, userAgent, appVersion, hostURL, remoteURI string) error {
-	if constants.IsContainer {
-		return nil
-	}
-
-	now := time.Now()
-
-	report.DateTime = now.Format(time.RFC3339)
-	report.EffectiveExpirationDate = now.Add(365 * 24 * time.Hour).Format(time.RFC3339)
-
-	if _, err := resty.New().
-		SetTransport(CreateTransportWithDialer(NewBasicTLSDialer(hostURL))).
-		SetHeader("User-Agent", userAgent).
-		SetHeader("x-pm-appversion", appVersion).
-		NewRequest().
-		SetBody(report).
-		Post(remoteURI); err != nil {
-		return fmt.Errorf("failed to send TLS report: %w", err)
-	}
-
+// TLS pinning report uploads are disabled in headless Bridge.
+func sendReport(tlsReport, string, string, string, string) error {
 	return nil
 }

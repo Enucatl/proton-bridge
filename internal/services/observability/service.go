@@ -21,13 +21,11 @@ import (
 	"context"
 	"encoding/json"
 	"os"
-	"path/filepath"
 	"sync"
 	"time"
 
 	"github.com/ProtonMail/gluon/async"
 	"github.com/ProtonMail/go-proton-api"
-	"github.com/ProtonMail/proton-bridge/v3/internal/constants"
 	"github.com/ProtonMail/proton-bridge/v3/internal/locations"
 	"github.com/ProtonMail/proton-bridge/v3/internal/services/telemetry"
 	"github.com/ProtonMail/proton-bridge/v3/pkg/utils"
@@ -103,54 +101,17 @@ func NewTestService() *Service {
 	return newService()
 }
 
-func WithObservability(locations *locations.Locations, fn func(service *Service) error) error {
-	if constants.IsContainer {
-		return fn(new(Service))
-	}
-
-	service := newService()
-
-	cacheDir, err := locations.ProvideObservabilityMetricsCachePath()
-	if err != nil {
-		service.log.WithError(err).Warn("Could not obtain cache path")
-		return fn(service)
-	}
-
-	cachePath := filepath.Clean(filepath.Join(cacheDir, filename))
-	service.cachePath = cachePath
-
-	service.readCacheFile()
-
-	defer service.writeCacheFile()
-
-	return fn(service)
+func WithObservability(_ *locations.Locations, fn func(service *Service) error) error {
+	return fn(new(Service))
 }
 
-// Initialize sets up the observability Service. If not initialized, the service will remain inactive and emit no metrics.
-// Should exclusively be called during bridge set-up.
-func (s *Service) Initialize(ctx context.Context, panicHandler async.PanicHandler) {
-	if constants.IsContainer {
-		return
-	}
-
-	ctx, cancel := context.WithCancel(ctx)
-
-	s.ctx = ctx
-	s.cancel = cancel
-	s.panicHandler = panicHandler
-
-	s.lastDispatch = time.Now().Add(-throttleDuration)
-
-	s.signalDataArrived = make(chan struct{}, 1)
-	s.signalDispatch = make(chan struct{}, 1)
-
-	s.distinctionUtility = newDistinctionUtility(ctx, panicHandler, s)
-}
+// Initialize leaves observability inactive in headless Bridge.
+func (s *Service) Initialize(context.Context, async.PanicHandler) {}
 
 // Run starts the observability service goroutine.
 // The function also sets some utility functions to a helper struct aimed at differentiating the amount of users sending metric updates.
 func (s *Service) Run(settingsGetter settingsGetter) {
-	if constants.IsContainer {
+	if s.cancel == nil {
 		return
 	}
 
@@ -283,7 +244,7 @@ func (s *Service) dispatchData() {
 // dispatchViaClient - return value tells us whether telemetry is enabled
 // such that we know whether to schedule another dispatch if more data is present.
 func (s *Service) dispatchViaClient(metricsToSend *[]proton.ObservabilityMetric) bool {
-	if constants.IsContainer {
+	if s.cancel == nil {
 		return false
 	}
 
@@ -373,7 +334,7 @@ func (s *Service) addMetricsIfClients(metric ...proton.ObservabilityMetric) {
 }
 
 func (s *Service) RegisterUserClient(userID string, protonClient *proton.Client, telemetryService *telemetry.Service, userPlan string) {
-	if constants.IsContainer {
+	if s.cancel == nil {
 		return
 	}
 
@@ -393,7 +354,7 @@ func (s *Service) RegisterUserClient(userID string, protonClient *proton.Client,
 }
 
 func (s *Service) DeregisterUserClient(userID string) {
-	if constants.IsContainer {
+	if s.cancel == nil {
 		return
 	}
 
@@ -405,7 +366,7 @@ func (s *Service) DeregisterUserClient(userID string) {
 }
 
 func (s *Service) Stop() {
-	if constants.IsContainer {
+	if s.cancel == nil {
 		return
 	}
 
@@ -453,7 +414,7 @@ func ModifyThrottlePeriod(duration time.Duration) {
 }
 
 func (s *Service) AddMetrics(metrics ...proton.ObservabilityMetric) {
-	if constants.IsContainer {
+	if s.cancel == nil {
 		return
 	}
 
@@ -465,7 +426,7 @@ func (s *Service) AddMetrics(metrics ...proton.ObservabilityMetric) {
 // As the binning interval is what allows us to do this we
 // should not send these if there are no logged-in users at that moment.
 func (s *Service) AddDistinctMetrics(errType DistinctionMetricTypeEnum, metrics ...proton.ObservabilityMetric) {
-	if constants.IsContainer {
+	if s.cancel == nil {
 		return
 	}
 
@@ -476,7 +437,7 @@ func (s *Service) AddDistinctMetrics(errType DistinctionMetricTypeEnum, metrics 
 // AddTimeLimitedMetric - schedules a metric to be sent if a metric of the same type has not been sent within some interval.
 // The interval is defined in the distinction utility.
 func (s *Service) AddTimeLimitedMetric(metricType DistinctionMetricTypeEnum, metric proton.ObservabilityMetric) {
-	if constants.IsContainer {
+	if s.cancel == nil {
 		return
 	}
 
@@ -488,7 +449,7 @@ func (s *Service) AddTimeLimitedMetric(metricType DistinctionMetricTypeEnum, met
 }
 
 func (s *Service) GetEmailClient() string {
-	if constants.IsContainer {
+	if s.cancel == nil {
 		return ""
 	}
 
@@ -497,7 +458,7 @@ func (s *Service) GetEmailClient() string {
 
 // ModifyHeartbeatInterval - should only be used for testing. Resets the heartbeat ticker.
 func (s *Service) ModifyHeartbeatInterval(duration time.Duration) {
-	if constants.IsContainer {
+	if s.cancel == nil {
 		return
 	}
 

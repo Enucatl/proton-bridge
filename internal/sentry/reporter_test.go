@@ -20,15 +20,13 @@ package sentry
 import (
 	"testing"
 
-	"github.com/ProtonMail/proton-bridge/v3/internal/constants"
-
 	r "github.com/stretchr/testify/require"
 
 	"github.com/getsentry/sentry-go"
 )
 
 func TestSkipDuringUnwind(t *testing.T) {
-	// More calls in one function adds it only once.
+	// Without a Sentry client, unwinding does not track callers.
 	SkipDuringUnwind()
 	SkipDuringUnwind()
 	func() {
@@ -36,19 +34,12 @@ func TestSkipDuringUnwind(t *testing.T) {
 		SkipDuringUnwind()
 	}()
 
-	if constants.IsContainer {
-		r.Empty(t, skippedFunctions)
-		return
-	}
-
-	wantSkippedFunctions := []string{
-		"github.com/ProtonMail/proton-bridge/v3/internal/sentry.TestSkipDuringUnwind",
-		"github.com/ProtonMail/proton-bridge/v3/internal/sentry.TestSkipDuringUnwind.func1",
-	}
-	r.Equal(t, wantSkippedFunctions, skippedFunctions)
+	r.Empty(t, skippedFunctions)
 }
 
 func TestFilterOutPanicHandlers(t *testing.T) {
+	prev := skippedFunctions
+	t.Cleanup(func() { skippedFunctions = prev })
 	skippedFunctions = []string{
 		"github.com/ProtonMail/proton-bridge/v3/pkg/config.(*PanicHandler).HandlePanic",
 		"github.com/ProtonMail/proton-bridge/v3/pkg/config.HandlePanic",

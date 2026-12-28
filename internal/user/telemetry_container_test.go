@@ -1,5 +1,3 @@
-//go:build container
-
 // Copyright (c) 2026 Proton AG
 //
 // This file is part of Proton Mail Bridge.

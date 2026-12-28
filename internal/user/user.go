@@ -29,7 +29,6 @@ import (
 	"github.com/ProtonMail/gluon/async"
 	"github.com/ProtonMail/gluon/reporter"
 	"github.com/ProtonMail/go-proton-api"
-	"github.com/ProtonMail/proton-bridge/v3/internal/constants"
 	"github.com/ProtonMail/proton-bridge/v3/internal/events"
 	"github.com/ProtonMail/proton-bridge/v3/internal/safe"
 	"github.com/ProtonMail/proton-bridge/v3/internal/services/imapservice"
@@ -256,10 +255,6 @@ func newImpl(
 
 	user.identityService = useridentity.NewService(user.eventService, user, identityState, encVault)
 
-	if !constants.IsContainer {
-		user.telemetryService = telemetryservice.NewService(apiUser.ID, client, user.eventService)
-	}
-
 	user.smtpService = smtp.NewService(
 		apiUser.ID,
 		client,
@@ -334,11 +329,6 @@ func newImpl(
 	lastEventID, err := user.eventService.Start(ctx, user.serviceGroup)
 	if err != nil {
 		return user, fmt.Errorf("failed to start event service: %w", err)
-	}
-
-	// Start Telemetry Service
-	if !constants.IsContainer {
-		user.telemetryService.Start(ctx, user.serviceGroup)
 	}
 
 	// Start Identity Service
@@ -701,7 +691,7 @@ func (user *User) Close() {
 
 // IsTelemetryEnabled check if the telemetry is enabled or disabled for this user.
 func (user *User) IsTelemetryEnabled(ctx context.Context) bool {
-	if constants.IsContainer {
+	if user.telemetryService == nil {
 		return false
 	}
 
@@ -710,7 +700,7 @@ func (user *User) IsTelemetryEnabled(ctx context.Context) bool {
 
 // SendTelemetry send telemetry request.
 func (user *User) SendTelemetry(ctx context.Context, data []byte) error {
-	if constants.IsContainer {
+	if user.telemetryService == nil {
 		return nil
 	}
 	var req proton.SendStatsReq
