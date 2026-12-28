@@ -18,19 +18,68 @@
 package sentry
 
 import (
+	"context"
 	"testing"
+	"time"
 
 	sentrysdk "github.com/getsentry/sentry-go"
+	"github.com/stretchr/testify/require"
 )
 
+type countingTransport struct {
+	events  int
+	flushes int
+}
+
+func (*countingTransport) Configure(sentrysdk.ClientOptions) {}
+
+func (*countingTransport) Close() {}
+
+func (transport *countingTransport) FlushWithContext(context.Context) bool {
+	transport.flushes++
+	return true
+}
+
+func (transport *countingTransport) SendEvent(*sentrysdk.Event) {
+	transport.events++
+}
+
+func (transport *countingTransport) Flush(time.Duration) bool {
+	transport.flushes++
+	return true
+}
+
 func TestContainerDoesNotSendCrashReports(t *testing.T) {
-	previous := skippedFunctions
-	defer func() { skippedFunctions = previous }()
-	// A zero-value reporter has no identifier: reaching upload preparation would panic.
-	reporter := &Reporter{}
-	if err := reporter.scopedReport(nil, func(_ *sentrysdk.Scope) {
-		t.Fatal("container invoked the crash upload callback")
-	}); err != nil {
-		t.Fatal(err)
-	}
+	t.Setenv("PROTONMAIL_ENV", "production")
+	transport := &countingTransport{}
+	client, err := sentrysdk.NewClient(sentrysdk.ClientOptions{
+		Dsn:       "https://test@example.invalid/1",
+		Transport: transport,
+	})
+	require.NoError(t, err)
+	hub := sentrysdk.CurrentHub()
+	previous := hub.Client()
+	hub.BindClient(client)
+	t.Cleanup(func() { hub.BindClient(previous) })
+
+	// Verify that the configured SDK can send and flush through the test transport.
+	require.NotNil(t, sentrysdk.CaptureMessage("transport check"))
+	require.True(t, sentrysdk.Flush(time.Second))
+	require.Equal(t, 1, transport.events)
+	require.Equal(t, 1, transport.flushes)
+
+	reporter := NewReporter("Bridge", nil)
+	context := map[string]any{"context": "private"}
+	tags := map[string]string{"tag": "private"}
+	require.NoError(t, reporter.ReportException("private"))
+	require.NoError(t, reporter.ReportExceptionWithContext("private", context))
+	require.NoError(t, reporter.ReportMessage("private"))
+	require.NoError(t, reporter.ReportMessageWithContext("private", context))
+	require.NoError(t, reporter.ReportMessageWithContextAndTags("private", context, tags))
+	require.NoError(t, reporter.ReportWarningWithContext("private", context))
+	SkipDuringUnwind()
+	Flush(time.Second)
+
+	require.Equal(t, 1, transport.events)
+	require.Equal(t, 1, transport.flushes)
 }

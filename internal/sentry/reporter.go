@@ -18,68 +18,22 @@
 package sentry
 
 import (
-	"errors"
 	"fmt"
 	"os"
-	"runtime"
-	"slices"
 	"time"
 
 	"github.com/ProtonMail/gluon/reporter"
-	"github.com/ProtonMail/proton-bridge/v3/internal/constants"
 	"github.com/ProtonMail/proton-bridge/v3/pkg/algo"
-	"github.com/ProtonMail/proton-bridge/v3/pkg/restarter"
-	"github.com/elastic/go-sysinfo"
 	"github.com/getsentry/sentry-go"
 	"github.com/sirupsen/logrus"
 )
 
-const hostNotDetectedField = "not-detected"
-
-var skippedFunctions = []string{} //nolint:gochecknoglobals
-
-type hostInfoData struct {
-	hostArch    string
-	hostName    string
-	hostVersion string
-	hostBuild   string
-}
-
-func newHostInfoData() hostInfoData {
-	return hostInfoData{
-		hostArch:    hostNotDetectedField,
-		hostName:    hostNotDetectedField,
-		hostVersion: hostNotDetectedField,
-		hostBuild:   hostNotDetectedField,
-	}
-}
-
 type Reporter struct {
-	appName    string
-	appVersion string
-	identifier Identifier
-	hostInfo   hostInfoData
+	NullSentryReporter
 }
 
 type Identifier interface {
 	GetUserAgent() string
-}
-
-func getHostInfo() hostInfoData {
-	data := newHostInfoData()
-
-	host, err := sysinfo.Host()
-	if err != nil {
-		return data
-	}
-
-	data.hostArch = getHostArch(host)
-	osInfo := host.Info().OS
-	data.hostName = osInfo.Name
-	data.hostVersion = osInfo.Version
-	data.hostBuild = osInfo.Build
-
-	return data
 }
 
 func GetProtectedHostname() string {
@@ -95,118 +49,9 @@ func GetTimeZone() string {
 	return fmt.Sprintf("%s%+d", zone, offset/3600)
 }
 
-// NewReporter creates new sentry reporter with appName and appVersion to report.
-func NewReporter(appName string, identifier Identifier) *Reporter {
-	return &Reporter{
-		appName:    appName,
-		appVersion: constants.Revision,
-		identifier: identifier,
-		hostInfo:   getHostInfo(),
-	}
-}
-
-func (r *Reporter) ReportException(i any) error {
-	SkipDuringUnwind()
-	return r.ReportExceptionWithContext(i, map[string]any{
-		"build": constants.BuildTime,
-		"crash": os.Getenv(restarter.BridgeCrashCount),
-	})
-}
-
-func (r *Reporter) ReportMessage(msg string) error {
-	SkipDuringUnwind()
-	return r.ReportMessageWithContext(msg, make(map[string]any))
-}
-
-func (r *Reporter) ReportExceptionWithContext(i any, context map[string]any) error {
-	SkipDuringUnwind()
-
-	err := fmt.Errorf("recover: %v", i)
-	return r.scopedReport(context, func(_ *sentry.Scope) {
-		SkipDuringUnwind()
-		if eventID := sentry.CaptureException(err); eventID != nil {
-			logrus.WithError(err).
-				WithField("reportID", *eventID).
-				Warn("Captured exception")
-		}
-	})
-}
-
-func (r *Reporter) ReportMessageWithContext(msg string, context map[string]any) error {
-	SkipDuringUnwind()
-	return r.scopedReport(context, func(_ *sentry.Scope) {
-		SkipDuringUnwind()
-		if eventID := sentry.CaptureMessage(msg); eventID != nil {
-			logrus.WithField("message", msg).
-				WithField("reportID", *eventID).
-				Warn("Captured message")
-		}
-	})
-}
-
-func (r *Reporter) ReportMessageWithContextAndTags(msg string, context map[string]any, tags map[string]string) error {
-	SkipDuringUnwind()
-	return r.scopedReport(context, func(scope *sentry.Scope) {
-		scope.SetTags(tags)
-		SkipDuringUnwind()
-		if eventID := sentry.CaptureMessage(msg); eventID != nil {
-			logrus.WithFields(logrus.Fields{
-				"message":  msg,
-				"reportID": *eventID,
-				"tags":     tags,
-			}).Warn("Captured message")
-		}
-	})
-}
-
-func (r *Reporter) ReportWarningWithContext(msg string, context map[string]any) error {
-	SkipDuringUnwind()
-	return r.scopedReport(context, func(scope *sentry.Scope) {
-		scope.SetLevel(sentry.LevelWarning)
-		SkipDuringUnwind()
-		if eventID := sentry.CaptureMessage(msg); eventID != nil {
-			logrus.WithField("message", msg).
-				WithField("reportID", *eventID).
-				Warn("Captured message")
-		}
-	})
-}
-
-// Report reports a sentry crash with stacktrace from all goroutines.
-func (r *Reporter) scopedReport(context map[string]any, doReport func(scope *sentry.Scope)) error {
-	SkipDuringUnwind()
-
-	if sentry.CurrentHub().Client() == nil || os.Getenv("PROTONMAIL_ENV") == "dev" {
-		return nil
-	}
-
-	tags := map[string]string{
-		"OS":          runtime.GOOS,
-		"Client":      r.appName,
-		"Version":     r.appVersion,
-		"UserAgent":   r.identifier.GetUserAgent(),
-		"HostArch":    r.hostInfo.hostArch,
-		"HostName":    r.hostInfo.hostName,
-		"HostVersion": r.hostInfo.hostVersion,
-		"HostBuild":   r.hostInfo.hostBuild,
-	}
-
-	sentry.WithScope(func(scope *sentry.Scope) {
-		SkipDuringUnwind()
-		scope.SetTags(tags)
-		if len(context) != 0 {
-			scope.SetContexts(
-				map[string]sentry.Context{"bridge": contextToString(context)},
-			)
-		}
-		doReport(scope)
-	})
-
-	if !sentry.Flush(time.Second * 10) {
-		return errors.New("failed to report sentry error")
-	}
-
-	return nil
+// NewReporter creates a reporter with crash reporting disabled.
+func NewReporter(string, Identifier) *Reporter {
+	return &Reporter{}
 }
 
 func ReportError(r reporter.Reporter, msg string, err error) {
@@ -217,70 +62,20 @@ func ReportError(r reporter.Reporter, msg string, err error) {
 	}
 }
 
-// SkipDuringUnwind removes caller from the traceback.
-func SkipDuringUnwind() {
-	if sentry.CurrentHub().Client() == nil {
-		return
-	}
-	pcs := make([]uintptr, 2)
-	n := runtime.Callers(2, pcs)
-	if n == 0 {
-		return
-	}
+// SkipDuringUnwind is a no-op while crash reporting is disabled.
+func SkipDuringUnwind() {}
 
-	frames := runtime.CallersFrames(pcs)
-	frame, _ := frames.Next()
-	if isFunctionFilteredOut(frame.Function) {
-		return
-	}
-
-	skippedFunctions = append(skippedFunctions, frame.Function)
-}
-
-// EnhanceSentryEvent swaps type with value and removes panic handlers from the stacktrace.
+// EnhanceSentryEvent swaps type with value on exceptions.
 func EnhanceSentryEvent(event *sentry.Event, _ *sentry.EventHint) *sentry.Event {
 	for idx, exception := range event.Exception {
 		exception.Type, exception.Value = exception.Value, exception.Type
-		if exception.Stacktrace != nil {
-			exception.Stacktrace.Frames = filterOutPanicHandlers(exception.Stacktrace.Frames)
-		}
 		event.Exception[idx] = exception
 	}
 	return event
 }
 
-func filterOutPanicHandlers(frames []sentry.Frame) []sentry.Frame {
-	newFrames := []sentry.Frame{}
-	for _, frame := range frames {
-		// Sentry splits runtime.Frame.Function into Module and Function.
-		function := frame.Module + "." + frame.Function
-		if !isFunctionFilteredOut(function) {
-			newFrames = append(newFrames, frame)
-		}
-	}
-	return newFrames
-}
-
-func isFunctionFilteredOut(function string) bool {
-	return slices.Contains(skippedFunctions, function)
-}
-
-func Flush(maxWaiTime time.Duration) {
-	if sentry.CurrentHub().Client() == nil {
-		return
-	}
-	sentry.Flush(maxWaiTime)
-}
-
-func contextToString(context sentry.Context) sentry.Context {
-	res := make(sentry.Context)
-
-	for k, v := range context {
-		res[k] = fmt.Sprintf("%v", v)
-	}
-
-	return res
-}
+// Flush is a no-op while crash reporting is disabled.
+func Flush(time.Duration) {}
 
 type NullSentryReporter struct{}
 
