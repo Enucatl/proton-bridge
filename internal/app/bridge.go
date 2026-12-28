@@ -123,11 +123,7 @@ func withBridge(
 	}
 
 	// Ensure we close bridge when we exit.
-	closeCtx := c.Context
-	if constants.IsContainer {
-		closeCtx = context.Background()
-	}
-	defer bridge.Close(closeCtx)
+	defer bridge.Close(context.Background())
 
 	return fn(bridge, eventCh)
 }

@@ -39,7 +39,6 @@ import (
 	"github.com/ProtonMail/gluon/reporter"
 	"github.com/ProtonMail/gluon/watcher"
 	"github.com/ProtonMail/go-proton-api"
-	"github.com/ProtonMail/proton-bridge/v3/internal/constants"
 	"github.com/ProtonMail/proton-bridge/v3/internal/events"
 	"github.com/ProtonMail/proton-bridge/v3/internal/focus"
 	"github.com/ProtonMail/proton-bridge/v3/internal/identifier"
@@ -52,7 +51,6 @@ import (
 	"github.com/ProtonMail/proton-bridge/v3/internal/services/syncservice"
 	"github.com/ProtonMail/proton-bridge/v3/internal/telemetry"
 	"github.com/ProtonMail/proton-bridge/v3/internal/unleash"
-	"github.com/ProtonMail/proton-bridge/v3/internal/updater"
 	"github.com/ProtonMail/proton-bridge/v3/internal/user"
 	"github.com/ProtonMail/proton-bridge/v3/internal/vault"
 	"github.com/ProtonMail/proton-bridge/v3/pkg/keychain"
@@ -225,13 +223,8 @@ func New(
 	eventCh, _ := bridge.GetEvents()
 
 	// Initialize all of bridge's background tasks and operations.
-	if err := bridge.init(tlsReporter); err != nil {
-		return nil, nil, fmt.Errorf("failed to initialize bridge: %w", err)
-	}
-
-	if constants.IsContainer {
-		bridge.unleashService.Run()
-	}
+	bridge.init(tlsReporter)
+	bridge.unleashService.Run()
 
 	return bridge, eventCh, nil
 }
@@ -358,16 +351,12 @@ func newBridge(
 
 	bridge.syncService.Run()
 
-	if !constants.IsContainer {
-		bridge.unleashService.Run()
-	}
-
 	bridge.observabilityService.Run(bridge)
 
 	return bridge, nil
 }
 
-func (bridge *Bridge) init(tlsReporter TLSReporter) error {
+func (bridge *Bridge) init(tlsReporter TLSReporter) {
 	// Enable or disable the proxy at startup.
 	if bridge.vault.GetProxyAllowed() {
 		bridge.proxyCtl.AllowProxy()
@@ -419,10 +408,9 @@ func (bridge *Bridge) init(tlsReporter TLSReporter) error {
 		})
 	})
 
-	if !constants.IsContainer {
-		// Publish a raise event if the focus service is called.
+	if raiseCh := bridge.focusService.GetRaiseCh(); raiseCh != nil {
 		bridge.tasks.Once(func(ctx context.Context) {
-			async.RangeContext(ctx, bridge.focusService.GetRaiseCh(), func(struct{}) {
+			async.RangeContext(ctx, raiseCh, func(struct{}) {
 				logPkg.Info("Focus service requested raise")
 				bridge.publish(events.Raise{})
 			})
@@ -451,44 +439,7 @@ func (bridge *Bridge) init(tlsReporter TLSReporter) error {
 	})
 	defer bridge.goLoad()
 
-	if constants.IsContainer {
-		bridge.goUpdate = func() {}
-		return nil
-	}
-
-	// Check for updates when triggered.
-	bridge.goUpdate = bridge.tasks.PeriodicOrTrigger(constants.UpdateCheckInterval, 0, func(ctx context.Context) {
-		logPkg.Info("Checking for updates")
-		var version updater.VersionInfo
-		var err error
-
-		version, err = bridge.updater.GetVersionInfo(ctx, bridge.api)
-
-		if err != nil {
-			bridge.publish(events.UpdateCheckFailed{Error: err})
-			if errors.Is(err, updater.ErrVersionFileDownloadOrVerify) {
-				logPkg.WithError(err).Error("Cannot download or verify the version file")
-				if reporterErr := bridge.reporter.ReportMessageWithContext(
-					"Cannot download or verify the version file",
-					reporter.Context{"error": err},
-				); reporterErr != nil {
-					logPkg.WithError(reporterErr).Error("Failed to report version file check error")
-				}
-			}
-		} else {
-			bridge.handleUpdate(version)
-		}
-	})
-	defer bridge.goUpdate()
-
-	// Install updates when available - based on new update logic
-	bridge.tasks.Once(func(ctx context.Context) {
-		async.RangeContext(ctx, bridge.installCh, func(job installJob) {
-			bridge.installUpdate(ctx, job)
-		})
-	})
-
-	return nil
+	bridge.goUpdate = func() {}
 }
 
 // GetEvents returns a channel of events of the given type.
