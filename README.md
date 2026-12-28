@@ -5,6 +5,7 @@
 [![image size](https://ghcr-badge.egpl.dev/enucatl/proton-bridge/size?tag=latest&label=image%20size)](https://github.com/Enucatl/proton-bridge/pkgs/container/proton-bridge)
 [![downloads](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fghcr-badge.elias.eu.org%2Fapi%2FEnucatl%2Fproton-bridge%2Fproton-bridge&query=downloadCount&label=docker%20pulls&color=2496ED&logo=docker&logoColor=white)](https://github.com/Enucatl/proton-bridge/pkgs/container/proton-bridge)
 [![build](https://img.shields.io/github/actions/workflow/status/Enucatl/proton-bridge/headless.yml?branch=main&label=build)](https://github.com/Enucatl/proton-bridge/actions/workflows/headless.yml)
+[![latest dependencies](https://img.shields.io/github/actions/workflow/status/Enucatl/proton-bridge/latest-deps.yml?branch=main&label=latest%20dependencies)](https://github.com/Enucatl/proton-bridge/actions/workflows/latest-deps.yml)
 [![scan](https://img.shields.io/badge/scan-Trivy-1904DA?logo=trivy&logoColor=white)](https://github.com/Enucatl/proton-bridge/actions/workflows/headless.yml)
 [![security](https://img.shields.io/badge/vulnerabilities-GitHub%20Security-2EA44F?logo=github&logoColor=white)](https://github.com/Enucatl/proton-bridge/security/code-scanning)
 
@@ -15,6 +16,11 @@ while retaining upstream mail synchronization, IMAP/SMTP, SQLite storage, and
 Proton API security checks.
 
 ## Principles
+
+This fork supports one deployment model, a headless containerized service.
+We preserve upstream Proton Bridge implementations where possible, reuse
+existing interfaces and configuration, and keep fork-specific code small.
+Our compatibility target is the headless container.
 
 ### Simplifications
 
@@ -33,7 +39,10 @@ Proton API security checks.
 - Deploy as nonroot with a read-only root filesystem, drop all capabilities
 - Disable telemetry, crash reports, and TLS diagnostic uploads.
 - Remove the "funny" `crash@bandicoot` login that lets anyone crash your Bridge over the network without authenticating.
-- Pin build inputs and check dependencies, vulnerabilities, secrets, and runtime behavior.
+- Pin build dependencies and runtime base images for reproducible builds.
+- Test compatibility with the latest dependencies in a separate workflow.
+- Run integration tests, race detection, vulnerability and secret scans, and
+  container smoke tests before promoting release tags.
 - Sync faster with improved concurrency.
 
 ## Usage
@@ -117,6 +126,11 @@ docker compose logs bridge
 On the Bridge host, connect your mail client to `127.0.0.1`, with IMAP on
 `10243` and SMTP on `10125`, using **SSL/TLS** and the credentials from
 `info 0`. Trust the default self-signed certificate in your mail client.
+
+At startup, Bridge exports the public TLS certificate chain served by IMAP and
+SMTP to `/data/tls-cert.pem`. Use this file to establish trust in your mail client.
+The export contains only public certificates. With a custom data directory,
+Bridge writes `tls-cert.pem` there.
 
 To allow LAN access, replace `127.0.0.1` in both port mappings with the
 Bridge host's LAN IP address. Mount a certificate that your mail clients
